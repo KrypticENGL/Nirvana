@@ -36,6 +36,9 @@ const safeUrl = (u?: string) => (u && /^https?:\/\//i.test(u) ? u : null);
 const SETTLE_MS = 450;
 // The knob sweeps 270° (-135° to +135°) from the first channel to the last.
 const SWEEP = 135;
+// Channels are spread evenly across the FM band so each one gets a frequency.
+const FM_MIN = 87.5;
+const FM_MAX = 108;
 /** Pointer angle in degrees around the element's centre (clockwise, screen coordinates). */
 const angleAround = (el: Element, x: number, y: number) => {
   const r = el.getBoundingClientRect();
@@ -182,6 +185,12 @@ export function RadioPlayer() {
   const n = stations.length;
   const at = (i: number) => (n > 1 ? i / (n - 1) : 0.5); // 0..1 position on the dial
   const knobAngle = -SWEEP + at(dial) * 2 * SWEEP;
+  const freqOf = (i: number) => (FM_MIN + at(i) * (FM_MAX - FM_MIN)).toFixed(1);
+  /** Tune to the channel nearest the typed frequency (clamped to the band). */
+  const tuneFreq = (v: string) => {
+    const f = Number(v);
+    if (v.trim() && Number.isFinite(f)) tuneTo(Math.round(((f - FM_MIN) / (FM_MAX - FM_MIN)) * (n - 1)), true);
+  };
   const major = (i: number) => i === 0 || (i + 1) % 10 === 0;
   const busy = tuning || status === "Tuning…" || status === "Buffering…";
   // "On air" is set when audio starts; once paused that status is stale, so say so.
@@ -203,7 +212,7 @@ export function RadioPlayer() {
                   <span className="truncate" aria-live="polite">
                     {lcdStatus}
                   </span>
-                  <span className="tabular-nums">{n ? `CH ${pad(dial + 1)}/${pad(n)}` : "CH --"}</span>
+                  <span className="tabular-nums">{n ? `${freqOf(dial)} MHz · CH ${pad(dial + 1)}/${pad(n)}` : "CH --"}</span>
                 </div>
                 {/* Keyed by station: each new station re-mounts the line, replaying the backlight flicker */}
                 <p
@@ -288,6 +297,25 @@ export function RadioPlayer() {
                     <span aria-hidden className="absolute top-2.5 left-1/2 h-4 w-1 -translate-x-1/2 rounded-full bg-primary shadow-[0_0_6px_rgb(255_113_56/0.8)]" />
                   </div>
                 </div>
+
+                <label className="well flex items-center gap-1.5 rounded-lg px-2 py-1 text-caption text-muted-foreground focus-within:ring-2 focus-within:ring-ring/60">
+                  FM
+                  {/* Keyed by channel so the box shows the new frequency whenever the dial moves */}
+                  <input
+                    key={dial}
+                    type="number"
+                    min={FM_MIN}
+                    max={FM_MAX}
+                    step={0.1}
+                    defaultValue={n ? freqOf(dial) : ""}
+                    disabled={!n}
+                    aria-label="FM frequency in MHz"
+                    onKeyDown={(e) => e.key === "Enter" && tuneFreq(e.currentTarget.value)}
+                    onBlur={(e) => e.currentTarget.value !== freqOf(dial) && tuneFreq(e.currentTarget.value)}
+                    className="readout w-16 bg-transparent text-body text-foreground outline-none tabular-nums"
+                  />
+                  MHz
+                </label>
 
                 <div className="flex items-center gap-3">
                   <button
